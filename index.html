@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Penulis Cerita Otomatis (Story Continuation)</title>
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Mengatur Font Inter */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        .story-container {
+            white-space: pre-wrap; /* Mempertahankan format baris baru dari respons API */
+            min-height: 200px;
+        }
+        /* Custom scrollbar for aesthetics */
+        .overflow-y-auto::-webkit-scrollbar {
+            width: 8px;
+        }
+        .overflow-y-auto::-webkit-scrollbar-thumb {
+            background-color: #6366f1; /* Indigo-500 */
+            border-radius: 4px;
+        }
+        .overflow-y-auto::-webkit-scrollbar-track {
+            background-color: #e0e7ff; /* Indigo-100 */
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white shadow-2xl rounded-xl p-6 md:p-10 border border-indigo-200">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-indigo-700">Penulis Cerita Cerdas</h1>
+            <p class="mt-2 text-lg text-gray-600">Teruskan Ceritamu dengan Gaya Penulisan Aslimu</p>
+        </header>
+
+        <!-- Area Input Pengguna -->
+        <div id="input-section" class="mb-8">
+            <label for="initial-story" class="block text-sm font-medium text-gray-700 mb-2">
+                Masukkan Cerita Awal Anda (Minimal 100 kata agar gaya bahasa terdeteksi):
+            </label>
+            <textarea id="initial-story" rows="6" placeholder="Ketik paragraf atau halaman pertama cerita Anda di sini. Jelaskan karakter dan setting."
+                      class="w-full p-4 border-2 border-indigo-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 ease-in-out resize-none shadow-inner"></textarea>
+            
+            <div class="flex flex-col md:flex-row justify-between items-center mt-4 space-y-3 md:space-y-0 md:space-x-4">
+                <div class="w-full md:w-auto">
+                    <p class="text-sm font-semibold text-gray-600">Target Panjang: <span id="word-goal" class="font-bold text-indigo-600">500+</span> kata</p>
+                    <p class="text-xs text-gray-500 italic">Penceritaan dilakukan secara bertahap (~250-300 kata per bagian).</p>
+                </div>
+                <button id="start-button"
+                        class="w-full md:w-auto px-6 py-3 bg-indigo-600 text-white font-semibold rounded-full shadow-lg hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-300 ease-in-out transform hover:scale-[1.02]">
+                    Mulai Tulis Cerita
+                </button>
+            </div>
+        </div>
+
+        <!-- Area Output Cerita -->
+        <div id="story-output-section" class="hidden">
+            <h2 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">Draft Cerita Anda</h2>
+
+            <!-- Metrik dan Status -->
+            <div class="mb-4 p-4 bg-indigo-50 border border-indigo-300 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center">
+                <div class="flex-shrink-0 mb-2 md:mb-0">
+                    <p class="text-sm font-medium text-gray-700">Jumlah Kata Saat Ini:</p>
+                    <p id="word-count" class="text-3xl font-extrabold text-indigo-600">0</p>
+                </div>
+                <!-- Menambahkan Tombol Reset -->
+                <div class="flex flex-col items-start md:items-end space-y-2">
+                    <button id="reset-button"
+                            class="px-4 py-2 bg-red-500 text-white text-sm font-semibold rounded-full shadow hover:bg-red-600 focus:outline-none focus:ring-4 focus:ring-red-400 focus:ring-opacity-50 transition duration-150 ease-in-out">
+                        Mulai Ulang (Reset)
+                    </button>
+                    <div id="status-message" class="text-sm font-semibold text-indigo-500">Menunggu cerita awal...</div>
+                    <div id="loader" class="hidden flex items-center justify-end mt-1 text-sm text-indigo-500">
+                        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Menulis babak selanjutnya...
+                    </div>
+                </div>
+                <!-- Akhir Perubahan -->
+            </div>
+
+            <!-- Konten Cerita -->
+            <div id="story-content" class="story-container p-4 bg-gray-50 border border-gray-300 rounded-lg shadow-md overflow-y-auto max-h-[60vh] text-gray-800 text-base leading-relaxed">
+                <!-- Konten cerita akan dimasukkan di sini -->
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // Global variables for API Key and Model
+        const apiKey = "";
+        // FIX: Remove '?key=${apiKey}' when apiKey is empty to prevent 401 error.
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent`;
+
+        // DOM Elements
+        const startButton = document.getElementById('start-button');
+        const initialStoryTextarea = document.getElementById('initial-story');
+        const storyContentDiv = document.getElementById('story-content');
+        const loader = document.getElementById('loader');
+        const statusMessage = document.getElementById('status-message');
+        const wordCountDisplay = document.getElementById('word-count');
+        const inputSection = document.getElementById('input-section');
+        const outputSection = document.getElementById('story-output-section');
+        const resetButton = document.getElementById('reset-button');
+
+        // Configuration
+        const MIN_WORD_COUNT = 500; // Target minimum word count
+        const CHUNK_SIZE_WORDS = 250; // Target word count for each continuation
+        let currentWordCount = 0;
+        let storyHistory = []; // Stores the complete conversation history (for word count)
+        const HISTORY_CONTEXT_LIMIT = 5; // Use last 5 chunks + initial story for API context
+
+        // Utility function to count words
+        const countWords = (text) => {
+            // Use a regex that handles various white spaces
+            return text.trim().split(/\s+/).filter(Boolean).length;
+        };
+
+        // Utility function for exponential backoff retry
+        const fetchWithRetry = async (url, options, maxRetries = 5) => {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return response;
+                    }
+                    // Handle specific errors like rate limiting (429) or context overflow (400)
+                    if (response.status === 429) {
+                        throw new Error('Rate limit exceeded (429)');
+                    }
+                    if (response.status === 400) {
+                        // Log 400 errors, which often indicate context window issues
+                        const errorBody = await response.text();
+                        console.error("400 Bad Request Error Body:", errorBody);
+                        // Do not retry 400, as it's often a permanent error for the current payload
+                        throw new Error(`API returned 400 Bad Request. Context too large or invalid request.`);
+                    }
+                    if (!response.ok) {
+                         // Throw to retry on other transient network errors (e.g., 500s)
+                         throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        console.error("Max retries reached. Failing.", error);
+                        throw error;
+                    }
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    console.warn(`Retrying in ${Math.round(delay / 1000)}s...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        };
+
+
+        // Main function to call the API for continuation
+        const generateContinuation = async (isFinal = false) => {
+            if (currentWordCount >= MIN_WORD_COUNT && !isFinal) {
+                // If goal is met, force final call
+                statusMessage.textContent = "Kata sudah cukup, sekarang menulis ending...";
+                isFinal = true;
+            }
+
+            // --- CRITICAL CHANGE: CONSTRUCTING SLIDING WINDOW CONTEXT HISTORY ---
+            let contextHistory = [];
+            
+            // 1. Always include the User's Initial Story (index 0) to train the writing style
+            if (storyHistory.length > 0) {
+                contextHistory.push(storyHistory[0]);
+            }
+
+            // 2. Add the last 5 story chunks as memory
+            // Start from index 1 (after initial story) to the end
+            if (storyHistory.length > 1) {
+                const startIndex = Math.max(1, storyHistory.length - HISTORY_CONTEXT_LIMIT);
+                const recentChunks = storyHistory.slice(startIndex);
+                contextHistory.push(...recentChunks);
+            }
+            // --- END CRITICAL CHANGE ---
+
+
+            // System instructions are crucial for controlling the style and output format
+            const systemPrompt = `Anda adalah penulis cerita yang luar biasa dan cerdas. Tugas utama Anda adalah meniru 100% gaya penulisan, nada, dan kosakata dari cerita yang diberikan pengguna dan dari bagian cerita yang telah Anda hasilkan. Jangan pernah mengubah gaya bahasa mereka. Teruskan cerita tersebut.
+            
+            OUTPUT FORMAT RULES:
+            1. Jangan pernah memasukkan judul, subjudul, atau format non-cerita lainnya (seperti pembagian babak, catatan, atau tanda kurung).
+            2. Hanya hasilkan paragraf cerita baru.
+            3. Jangan pernah mengulang cerita yang sudah ada.
+            4. Hanya berikan kelanjutan cerita. JANGAN pernah menambahkan balasan atau komentar.
+            
+            ${isFinal 
+                ? `Tuliskan bagian cerita terakhir dan berikan ENDING yang memuaskan dan final. Akhiri cerita dengan kata-kata '--- TAMAT ---'. Panjang bagian ini harus sekitar ${CHUNK_SIZE_WORDS} kata.`
+                : `Tuliskan kelanjutan cerita yang logis, menarik, dan langsung mengikuti paragraf terakhir. Panjang kelanjutan ini harus antara 250 hingga 300 kata.`
+            }
+            `;
+
+            const payload = {
+                contents: contextHistory, // Mengirimkan riwayat konteks yang DIBATASI
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            loader.classList.remove('hidden');
+            statusMessage.classList.add('hidden');
+            
+            try {
+                const response = await fetchWithRetry(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                
+                const newChunk = result?.candidates?.[0]?.content?.parts?.[0]?.text || "Terjadi kesalahan saat menghasilkan cerita. Silakan coba lagi.";
+                
+                // Add the new chunk to the visible story content
+                storyContentDiv.innerHTML += `\n\n${newChunk}`;
+                storyContentDiv.scrollTop = storyContentDiv.scrollHeight; // Scroll ke bawah
+                
+                // Update full History for the next call (this is what the word count relies on)
+                storyHistory.push({ role: "model", parts: [{ text: newChunk }] });
+                
+                // Update Word Count
+                currentWordCount = countWords(storyContentDiv.innerText);
+                wordCountDisplay.textContent = currentWordCount.toLocaleString('id-ID');
+                
+                // Determine next step
+                if (isFinal) {
+                    statusMessage.textContent = "Cerita selesai! Ending telah ditulis.";
+                    statusMessage.classList.remove('hidden');
+                    loader.classList.add('hidden');
+                    startButton.textContent = "Tulis Ulang dengan Cerita Baru";
+                    startButton.disabled = false;
+                    startButton.classList.replace('bg-indigo-400', 'bg-indigo-600');
+                    return; // Stop recursion
+                }
+
+                if (currentWordCount < MIN_WORD_COUNT) {
+                    statusMessage.textContent = `Target ${MIN_WORD_COUNT} kata belum tercapai. Melanjutkan menulis...`;
+                    // Continue generating next chunk
+                    generateContinuation(); 
+                } else {
+                    // Goal reached, generate final chunk
+                    generateContinuation(true);
+                }
+
+            } catch (error) {
+                console.error("API Call Error:", error);
+                // Menampilkan pesan error yang lebih spesifik
+                const errorMessage = error.message.includes('400 Bad Request') 
+                    ? "ERROR: Batas Konteks API Terlampaui. Cerita terlalu panjang untuk diproses, mohon coba dengan cerita awal yang lebih pendek atau mulai ulang."
+                    : `ERROR: Gagal terhubung ke API atau mencapai batas panggilan. (${error.message}). Silakan coba lagi.`;
+                    
+                statusMessage.textContent = errorMessage;
+                statusMessage.classList.remove('hidden');
+                loader.classList.add('hidden');
+                startButton.disabled = false;
+                startButton.classList.replace('bg-indigo-400', 'bg-indigo-600');
+            }
+        };
+
+        // Event Listener for the Start Button
+        startButton.addEventListener('click', () => {
+            const initialStory = initialStoryTextarea.value.trim();
+            const initialWordCount = countWords(initialStory);
+
+            if (initialWordCount < 50) {
+                statusMessage.textContent = "Mohon masukkan cerita awal minimal 50 kata agar gaya bahasa Anda dapat ditiru dengan baik.";
+                statusMessage.classList.remove('hidden');
+                // Use a temporary modal replacement (no alert())
+                alert('Mohon masukkan cerita awal minimal 50 kata agar gaya bahasa Anda dapat ditiru dengan baik.'); 
+                return;
+            }
+            
+            // UI Setup
+            startButton.disabled = true;
+            startButton.classList.replace('bg-indigo-600', 'bg-indigo-400');
+            inputSection.classList.add('hidden');
+            outputSection.classList.remove('hidden');
+            
+            // Reset and Initialize Story
+            storyContentDiv.innerHTML = initialStory;
+            currentWordCount = initialWordCount;
+            wordCountDisplay.textContent = currentWordCount.toLocaleString('id-ID');
+            // Full history starts with the initial story
+            storyHistory = [
+                { role: "user", parts: [{ text: initialStory }] }
+            ];
+            
+            // Start the generation process
+            statusMessage.textContent = `Mulai menulis kelanjutan cerita...`;
+            generateContinuation();
+        });
+
+        // Simple alert replacement for a better user experience in the environment
+        const alert = (message) => {
+            const modalId = 'custom-alert-modal';
+            let modal = document.getElementById(modalId);
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = modalId;
+                modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50 transition-opacity duration-300 hidden';
+                modal.innerHTML = `
+                    <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full transform scale-95 transition-transform duration-300">
+                        <h3 class="text-lg font-bold text-red-600 mb-4">Perhatian</h3>
+                        <p id="alert-message" class="text-gray-700 mb-6"></p>
+                        <button id="alert-ok-button" class="w-full bg-red-600 text-white py-2 rounded-md hover:bg-red-700 transition duration-150">Tutup</button>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+                document.getElementById('alert-ok-button').onclick = () => {
+                    modal.classList.add('hidden');
+                };
+            }
+            document.getElementById('alert-message').textContent = message;
+            modal.classList.remove('hidden');
+        };
+
+        // Reset function for a new story
+        const resetApplication = () => {
+            storyHistory = [];
+            currentWordCount = 0;
+            initialStoryTextarea.value = '';
+            wordCountDisplay.textContent = '0';
+            storyContentDiv.innerHTML = '';
+            statusMessage.textContent = 'Menunggu cerita awal...';
+            inputSection.classList.remove('hidden');
+            outputSection.classList.add('hidden');
+            startButton.textContent = "Mulai Tulis Cerita";
+            startButton.disabled = false;
+            startButton.classList.replace('bg-indigo-400', 'bg-indigo-600');
+        };
+
+        // Event listener for the new Reset Button
+        resetButton.addEventListener('click', resetApplication);
+
+        // Handle button click for reset (still needed for 'Tulis Ulang')
+        startButton.addEventListener('click', () => {
+            if (startButton.textContent.includes('Tulis Ulang')) {
+                resetApplication();
+            } else {
+                // ... logic to start story is already defined above
+            }
+        });
+    </script>
+</body>
+</html>
